@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Köprü Sözlük</title>
+<meta name="theme-color" content="#0f6b6b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Köprü Sözlük">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#eef1f4; --surface:#fff; --ink:#14212b; --muted:#5e6d79; --line:#d8dee4;
+  --accent:#0f6b6b; --accent-ink:#fff; --sun:#b9741a; --soft:#e2eeee; --err:#b4412f;
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --display:-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0d1419; --surface:#16212a; --ink:#e8eef2; --muted:#93a3ae; --line:#26343f;
+  --accent:#45b7b0; --accent-ink:#06201f; --sun:#f0b85a; --soft:#173235; --err:#ef8a78; color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  -webkit-text-size-adjust:100%}
+.app{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:800 1.6rem var(--display);letter-spacing:-.02em;margin:0}
+h1 span{color:var(--accent)}
+.hdr-r{display:flex;gap:8px;align-items:center}
+#net{font-size:.75rem;font-weight:600;color:var(--muted)}
+#net.off{color:var(--sun)}
+#dir{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px;font:600 .85rem var(--font);letter-spacing:.04em;cursor:pointer}
+#dir b{color:var(--accent)}
+.search{position:relative}
+form{display:flex;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px 6px 6px 14px}
+#q{flex:1;border:0;outline:none;background:transparent;color:var(--ink);font:600 1.15rem var(--font);min-height:44px}
+.primary{border:0;background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:10px 18px;font:600 1rem var(--font);cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+#sug{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin:0;padding:6px;list-style:none;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+#sug li button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:500 1rem var(--font);padding:10px 10px;border-radius:10px;cursor:pointer}
+#sug li button:hover,#sug li button.on{background:var(--soft)}
+#sug small{color:var(--muted);font-weight:400;margin-left:6px}
+#recent{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#recent button{flex:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:6px 12px;font:500 .85rem var(--font);cursor:pointer}
+#word{font:800 2.2rem/1.1 var(--display);letter-spacing:-.02em;margin:0;word-break:break-word}
+.sub{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+.group{display:flex;flex-direction:column;gap:8px}
+.group h3{margin:6px 0 0;font:600 .78rem var(--font);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.senses{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.senses li{padding:12px 14px;display:flex;gap:10px;align-items:baseline;border-top:1px solid var(--line)}
+.senses li:first-child{border-top:0}
+.num{flex:none;width:1.6em;font:600 .8rem var(--font);color:var(--muted);font-variant-numeric:tabular-nums}
+.body{display:flex;flex-direction:column;gap:4px}
+.ctx{align-self:flex-start;background:var(--soft);color:var(--accent);font:600 .7rem var(--font);letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:6px}
+.tr{font-size:1.05rem;font-weight:500}
+.tr a{color:var(--accent);text-decoration:none;font-weight:600}
+.phr{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.phr li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.phr b{color:var(--ink)}
+.msg{background:var(--surface);border:1px dashed var(--line);border-radius:16px;padding:18px;color:var(--muted);line-height:1.55}
+.msg b{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;font:500 .9rem var(--font);cursor:pointer}
+.foot{font-size:.78rem;color:var(--muted);line-height:1.5}
+.foot a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Köprü<span>.</span></h1>
+    <div class="hdr-r">
+      <span id="net"></span>
+      <button id="dir" type="button" aria-label="Yönü değiştir"><b>EN</b> → TR</button>
+    </div>
+  </header>
+
+  <div class="search">
+    <form id="f" autocomplete="off">
+      <input id="q" type="search" placeholder="İngilizce bir kelime yaz…" aria-label="Kelime" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      <button class="primary" type="submit">Ara</button>
+    </form>
+    <ul id="sug" hidden></ul>
+  </div>
+  <div id="recent"></div>
+
+  <main id="res" aria-live="polite">
+    <div class="msg" id="loading">Sözlük yükleniyor…</div>
+  </main>
+
+  <p class="foot">
+    Sözlük telefonuna kayıtlı, internetsiz de çalışır. Veri: <a href="https://freedict.org" target="_blank" rel="noopener">FreeDict</a> İngilizce–Türkçe sözlüğü (GPL).
+    Örnek cümleli ayrıntılı açıklama için internet varken <a href="https://claude.ai/artifact/StiXmh7WrbKLhJDcac62C6" target="_blank" rel="noopener">Köprü Çeviri</a>'yi kullan.
+  </p>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const low = s => s.toLocaleLowerCase("tr").normalize("NFC");
+const lowEn = s => s.toLowerCase();
+let EN = null, TRD = null, enKeys = [], enMap = new Map(), trIndex = null, trKeys = [];
+let dir = "en-tr";
+
+function store(k, v){ try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } }
+let recent = store("kopru-sozluk-recent") || [];
+try{ const d = localStorage.getItem("kopru-sozluk-dir"); if(d === "tr-en") dir = d; }catch(e){}
+
+// ---------- data ----------
+async function load(){
+  const r = await fetch("dict.json");
+  if(!r.ok) throw new Error("dict");
+  const d = await r.json();
+  EN = d.en; TRD = d.tr;
+  for(const row of EN){ const k = lowEn(row[0]); if(!enMap.has(k)) enMap.set(k, []); enMap.get(k).push(row); }
+  enKeys = [...enMap.keys()].sort();
+}
+
+// Turkish -> English: built once, from both the tur-eng list and every Turkish translation in eng-tur
+function buildTr(){
+  if(trIndex) return;
+  trIndex = new Map();
+  const add = (k, en, label, full) => {
+    k = low(k).replace(/[()]/g, "").trim(); if(!k || k.length > 40) return;
+    if(!trIndex.has(k)) trIndex.set(k, []);
+    const list = trIndex.get(k);
+    if(list.length < 60 && !list.some(x => x.en === en && x.full === full)) list.push({en, label, full});
+  };
+  for(const [w, homs] of TRD) for(const h of homs) for(const [lab, t] of h) for(const e of t.split(/;\s*/)) add(w, e, lab, w);
+  for(const [w, homs] of EN) for(const h of homs) for(const [lab, t] of h) for(const part of t.split(/;\s*/)){
+    add(part, w, lab, part);
+    // also index each Turkish word of short multi-word translations
+    const words = part.split(/\s+/);
+    if(words.length > 1 && words.length <= 4) for(const x of words) if(x.length > 3) add(x, w, lab, part);
+  }
+  trKeys = [...trIndex.keys()].sort((a, b) => a.localeCompare(b, "tr"));
+}
+
+function lowerBound(arr, x, cmp){ let lo = 0, hi = arr.length; while(lo < hi){ const m = (lo + hi) >> 1; if(cmp(arr[m], x) < 0) lo = m + 1; else hi = m; } return lo; }
+const cmpEn = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+const cmpTr = (a, b) => a.localeCompare(b, "tr");
+
+function prefix(q, n){
+  if(dir === "en-tr"){ q = lowEn(q); const i = lowerBound(enKeys, q, cmpEn); const out = []; for(let j = i; j < enKeys.length && out.length < n && enKeys[j].startsWith(q); j++) out.push(enKeys[j]); return out; }
+  buildTr(); q = low(q); const i = lowerBound(trKeys, q, cmpTr); const out = []; for(let j = i; j < trKeys.length && out.length < n && trKeys[j].startsWith(q); j++) out.push(trKeys[j]); return out;
+}
+
+function lev(a, b){ if(Math.abs(a.length - b.length) > 2) return 9; let p = Array.from({length: b.length + 1}, (_, i) => i);
+  for(let i = 1; i <= a.length; i++){ const c = [i]; for(let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j-1] + 1, p[j-1] + (a[i-1] === b[j-1] ? 0 : 1)); p = c; } return p[b.length]; }
+
+function nearby(q){
+  const keys = dir === "en-tr" ? enKeys : trKeys;
+  const qq = dir === "en-tr" ? lowEn(q) : low(q);
+  const scored = [];
+  for(const k of keys){ if(k[0] !== qq[0] && k.length > 3) continue; const d = lev(qq, k); if(d <= 2) scored.push([d, k]); if(scored.length > 400) break; }
+  return scored.sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
+}
+
+// English inflections: tendered -> tender, leases -> lease
+function stems(w){
+  const out = []; const r = (re, s) => { if(re.test(w)) out.push(w.replace(re, s)); };
+  r(/ies$/, "y"); r(/es$/, ""); r(/s$/, ""); r(/ied$/, "y"); r(/ed$/, ""); r(/ed$/, "e"); r(/ing$/, ""); r(/ing$/, "e");
+  r(/([a-z])\1(ed|ing)$/, "$1"); r(/er$/, ""); r(/est$/, ""); r(/ly$/, "");
+  return out.filter(x => x.length > 1 && enMap.has(x));
+}
+
+// ---------- render ----------
+const res = $("res");
+function welcome(){
+  res.innerHTML = `<div class="msg">Bir kelime yaz. Yazarken öneriler çıkar, sonuçlar internetsiz de gelir.
+    <div class="chips">${["tender","bail","lease","quaint","fathom"].map(w => `<button type="button" data-w="${w}">${w}</button>`).join("")}</div></div>`;
+}
+
+function linkify(t){
+  // "bak. something" cross references become tappable
+  return esc(t);
+}
+
+function renderEn(q, rows){
+  const homs = rows.flatMap(r => r[1]);
+  const phrases = rows.flatMap(r => r[2] || []);
+  const total = homs.reduce((s, h) => s + h.length, 0);
+  let html = `<h2 id="word">${esc(rows[0][0])}</h2><p class="sub">${total} anlam${homs.length > 1 ? ` · ${homs.length} farklı kullanım` : ""}</p>`;
+  homs.forEach((h, gi) => {
+    html += `<div class="group">${homs.length > 1 ? `<h3>Kullanım ${gi + 1}</h3>` : ""}<ol class="senses">`;
+    h.forEach(([lab, t], i) => {
+      html += `<li><span class="num">${i + 1}</span><div class="body">${lab ? `<span class="ctx">${esc(lab)}</span>` : ""}<span class="tr">${linkify(t)}</span></div></li>`;
+    });
+    html += `</ol></div>`;
+  });
+  if(phrases.length){
+    const w = lowEn(rows[0][0]);
+    html += `<div class="group"><h3>Kalıplar ve türevler</h3><ul class="phr">${phrases.map(p => {
+      const e = esc(p); const i = lowEn(p).indexOf(w);
+      return `<li>${i >= 0 ? e.replace(new RegExp("(\\S*" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\S*)", "i"), "<b>$1</b>") : e}</li>`;
+    }).join("")}</ul></div>`;
+  }
+  res.innerHTML = html;
+}
+
+function renderTr(q, items){
+  const groups = new Map();
+  for(const it of items){ if(!groups.has(it.en)) groups.set(it.en, []); groups.get(it.en).push(it); }
+  let html = `<h2 id="word">${esc(q)}</h2><p class="sub">${groups.size} İngilizce karşılık · kelimeye dokununca tüm anlamları açılır</p><ol class="senses">`;
+  let i = 0;
+  for(const [en, list] of groups){
+    const labs = [...new Set(list.map(x => x.label).filter(Boolean))];
+    const ctx = [...new Set(list.map(x => x.full).filter(f => low(f) !== low(q)))].slice(0, 2);
+    html += `<li><span class="num">${++i}</span><div class="body">${labs.length ? `<span class="ctx">${esc(labs.join(", "))}</span>` : ""}
+      <span class="tr"><a href="#" data-en="${esc(en)}">${esc(en)}</a></span>${ctx.length ? `<span class="sub" style="margin:0">${esc(ctx.join(" · "))}</span>` : ""}</div></li>`;
+    if(i >= 40) break;
+  }
+  res.innerHTML = html + `</ol>`;
+}
+
+function notFound(q){
+  const near = nearby(q);
+  res.innerHTML = `<div class="msg"><b>“${esc(q)}”</b> sözlükte yok.${near.length ? " Bunlardan birini mi demek istedin?" : " Yazımını kontrol et."}
+    ${near.length ? `<div class="chips">${near.map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>`;
+}
+
+function lookup(raw){
+  const q = raw.trim(); hideSug();
+  if(!q){ welcome(); return; }
+  if(!EN) return;
+  if(dir === "en-tr"){
+    let rows = enMap.get(lowEn(q));
+    if(!rows){ const s = stems(lowEn(q)); if(s.length) rows = enMap.get(s[0]); }
+    if(!rows){ notFound(q); return; }
+    renderEn(q, rows); remember(rows[0][0]);
+  }else{
+    buildTr();
+    const items = trIndex.get(low(q));
+    if(!items){ notFound(q); return; }
+    renderTr(q, items); remember(q);
+  }
+  window.scrollTo({top: 0});
+}
+
+function remember(w){
+  recent = [{w, dir}, ...recent.filter(r => !(r.w === w && r.dir === dir))].slice(0, 30);
+  store("kopru-sozluk-recent", recent); paintRecent();
+}
+function paintRecent(){
+  $("recent").innerHTML = recent.slice(0, 20).map((r, i) => `<button type="button" data-r="${i}">${esc(r.w)}</button>`).join("");
+}
+function paintDir(){
+  const [a, b] = dir.split("-");
+  $("dir").innerHTML = `<b>${a.toUpperCase()}</b> → ${b.toUpperCase()}`;
+  $("q").placeholder = a === "en" ? "İngilizce bir kelime yaz…" : "Türkçe bir kelime yaz…";
+}
+function paintNet(){ const on = navigator.onLine; $("net").textContent = on ? "" : "Çevrimdışı"; $("net").className = on ? "" : "off"; }
+
+// ---------- suggestions ----------
+let sugSel = -1;
+function hideSug(){ $("sug").hidden = true; sugSel = -1; }
+function showSug(){
+  const q = $("q").value.trim();
+  if(!EN || !q){ hideSug(); return; }
+  const list = prefix(q, 7);
+  if(!list.length || (list.length === 1 && list[0] === (dir === "en-tr" ? lowEn(q) : low(q)))){ hideSug(); return; }
+  $("sug").innerHTML = list.map((w, i) => {
+    let hint = "";
+    if(dir === "en-tr"){ const r = enMap.get(w); hint = r ? r[0][1][0][0][1].split(/;\s*/)[0] : ""; }
+    else { const it = trIndex.get(w); hint = it ? it[0].en : ""; }
+    return `<li><button type="button" data-w="${esc(w)}">${esc(w)}<small>${esc(hint.slice(0, 40))}</small></button></li>`;
+  }).join("");
+  $("sug").hidden = false; sugSel = -1;
+}
+
+// ---------- events ----------
+$("f").addEventListener("submit", e => { e.preventDefault(); const b = $("sug").querySelectorAll("button")[sugSel]; if(b){ $("q").value = b.dataset.w; } $("q").blur(); lookup($("q").value); });
+$("q").addEventListener("input", showSug);
+$("q").addEventListener("keydown", e => {
+  const bs = $("sug").querySelectorAll("button"); if($("sug").hidden || !bs.length) return;
+  if(e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); sugSel = (sugSel + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, i) => b.classList.toggle("on", i === sugSel)); }
+  if(e.key === "Escape") hideSug();
+});
+document.addEventListener("click", e => {
+  const w = e.target.closest("[data-w]"), r = e.target.closest("[data-r]"), en = e.target.closest("[data-en]");
+  if(w){ $("q").value = w.dataset.w; lookup(w.dataset.w); }
+  else if(r){ const it = recent[+r.dataset.r]; if(it){ setDir(it.dir); $("q").value = it.w; lookup(it.w); } }
+  else if(en){ e.preventDefault(); setDir("en-tr"); $("q").value = en.dataset.en; lookup(en.dataset.en); }
+  else if(!e.target.closest(".search")) hideSug();
+});
+function setDir(d){ dir = d; try{ localStorage.setItem("kopru-sozluk-dir", d); }catch(e){} paintDir(); }
+$("dir").onclick = () => { setDir(dir === "en-tr" ? "tr-en" : "en-tr"); $("q").value = ""; hideSug(); welcome(); $("q").focus(); };
+addEventListener("online", paintNet); addEventListener("offline", paintNet);
+
+paintDir(); paintRecent(); paintNet();
+load().then(() => { welcome(); $("q").focus(); setTimeout(buildTr, dir === "tr-en" ? 0 : 2500); })
+  .catch(() => { res.innerHTML = `<div class="msg"><b>Sözlük yüklenemedi.</b> İlk açılışta internet gerekiyor; bağlanıp sayfayı yenile. Sonrasında internetsiz çalışır.</div>`; });
+
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
