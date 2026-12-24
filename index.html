@@ -60,6 +60,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--sun);outline-of
 .ctx{align-self:flex-start;background:var(--soft);color:var(--accent);font:600 .7rem var(--font);letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:6px}
 .tr{font-size:1.05rem;font-weight:500}
 .tr a{color:var(--accent);text-decoration:none;font-weight:600}
+.gloss{font-size:.85rem;color:var(--muted);font-style:italic}
+.pos{font:600 .8rem var(--font);color:var(--accent);margin:4px 0 -2px}
+.group h3{font-size:.85rem}
 .phr{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .phr li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .phr b{color:var(--ink)}
@@ -95,7 +98,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--sun);outline-of
   </main>
 
   <p class="foot">
-    Sözlük telefonuna kayıtlı, internetsiz de çalışır. Veri: <a href="https://freedict.org" target="_blank" rel="noopener">FreeDict</a> İngilizce–Türkçe sözlüğü (GPL).
+    Sözlük telefonuna kayıtlı, internetsiz de çalışır. Veri: <a href="https://kaikki.org" target="_blank" rel="noopener">Wiktionary</a> (İngilizce ve Türkçe sürümler, CC BY-SA) ve <a href="https://freedict.org" target="_blank" rel="noopener">FreeDict</a> (GPL).
     Örnek cümleli ayrıntılı açıklama için internet varken <a href="https://claude.ai/artifact/StiXmh7WrbKLhJDcac62C6" target="_blank" rel="noopener">Köprü Çeviri</a>'yi kullan.
   </p>
 </div>
@@ -104,120 +107,110 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--sun);outline-of
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const low = s => s.toLocaleLowerCase("tr").normalize("NFC");
-const lowEn = s => s.toLowerCase();
-let EN = null, TRD = null, enKeys = [], enMap = new Map(), trIndex = null, trKeys = [];
+const low = s => s.toLocaleLowerCase("tr").normalize("NFC").trim();
+const lowEn = s => s.toLowerCase().trim();
+const D = {en: {map: new Map(), keys: [], ready: false, loading: null}, tr: {map: new Map(), keys: [], ready: false, loading: null}};
 let dir = "en-tr";
+const side = () => dir === "en-tr" ? D.en : D.tr;
+const norm = s => dir === "en-tr" ? lowEn(s) : low(s);
 
 function store(k, v){ try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } }
 let recent = store("kopru-sozluk-recent") || [];
 try{ const d = localStorage.getItem("kopru-sozluk-dir"); if(d === "tr-en") dir = d; }catch(e){}
 
 // ---------- data ----------
-async function load(){
-  const r = await fetch("dict.json");
-  if(!r.ok) throw new Error("dict");
-  const d = await r.json();
-  EN = d.en; TRD = d.tr;
-  for(const row of EN){ const k = lowEn(row[0]); if(!enMap.has(k)) enMap.set(k, []); enMap.get(k).push(row); }
-  enKeys = [...enMap.keys()].sort();
+function load(lang){
+  const d = D[lang];
+  if(d.loading) return d.loading;
+  const k = lang === "en" ? lowEn : low;
+  d.loading = fetch(lang + ".json").then(r => { if(!r.ok) throw new Error(lang); return r.json(); }).then(rows => {
+    for(const row of rows){ const key = k(row[0]); const cur = d.map.get(key); if(cur){ cur[1] = cur[1].concat(row[1]); if(row[2]) cur[2] = (cur[2] || []).concat(row[2]); } else d.map.set(key, row); }
+    d.keys = [...d.map.keys()].sort(lang === "en" ? undefined : (a, b) => a < b ? -1 : a > b ? 1 : 0);
+    d.ready = true;
+  });
+  return d.loading;
 }
 
-// Turkish -> English: built once, from both the tur-eng list and every Turkish translation in eng-tur
-function buildTr(){
-  if(trIndex) return;
-  trIndex = new Map();
-  const add = (k, en, label, full) => {
-    k = low(k).replace(/[()]/g, "").trim(); if(!k || k.length > 40) return;
-    if(!trIndex.has(k)) trIndex.set(k, []);
-    const list = trIndex.get(k);
-    if(list.length < 60 && !list.some(x => x.en === en && x.full === full)) list.push({en, label, full});
-  };
-  for(const [w, homs] of TRD) for(const h of homs) for(const [lab, t] of h) for(const e of t.split(/;\s*/)) add(w, e, lab, w);
-  for(const [w, homs] of EN) for(const h of homs) for(const [lab, t] of h) for(const part of t.split(/;\s*/)){
-    add(part, w, lab, part);
-    // also index each Turkish word of short multi-word translations
-    const words = part.split(/\s+/);
-    if(words.length > 1 && words.length <= 4) for(const x of words) if(x.length > 3) add(x, w, lab, part);
-  }
-  trKeys = [...trIndex.keys()].sort((a, b) => a.localeCompare(b, "tr"));
-}
-
-function lowerBound(arr, x, cmp){ let lo = 0, hi = arr.length; while(lo < hi){ const m = (lo + hi) >> 1; if(cmp(arr[m], x) < 0) lo = m + 1; else hi = m; } return lo; }
-const cmpEn = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-const cmpTr = (a, b) => a.localeCompare(b, "tr");
-
+function lowerBound(arr, x){ let lo = 0, hi = arr.length; while(lo < hi){ const m = (lo + hi) >> 1; if(arr[m] < x) lo = m + 1; else hi = m; } return lo; }
 function prefix(q, n){
-  if(dir === "en-tr"){ q = lowEn(q); const i = lowerBound(enKeys, q, cmpEn); const out = []; for(let j = i; j < enKeys.length && out.length < n && enKeys[j].startsWith(q); j++) out.push(enKeys[j]); return out; }
-  buildTr(); q = low(q); const i = lowerBound(trKeys, q, cmpTr); const out = []; for(let j = i; j < trKeys.length && out.length < n && trKeys[j].startsWith(q); j++) out.push(trKeys[j]); return out;
+  const d = side(); if(!d.ready) return [];
+  q = norm(q); const i = lowerBound(d.keys, q); const out = [];
+  for(let j = i; j < d.keys.length && out.length < n && d.keys[j].startsWith(q); j++) out.push(d.keys[j]);
+  return out;
 }
-
 function lev(a, b){ if(Math.abs(a.length - b.length) > 2) return 9; let p = Array.from({length: b.length + 1}, (_, i) => i);
   for(let i = 1; i <= a.length; i++){ const c = [i]; for(let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j-1] + 1, p[j-1] + (a[i-1] === b[j-1] ? 0 : 1)); p = c; } return p[b.length]; }
-
 function nearby(q){
-  const keys = dir === "en-tr" ? enKeys : trKeys;
-  const qq = dir === "en-tr" ? lowEn(q) : low(q);
-  const scored = [];
-  for(const k of keys){ if(k[0] !== qq[0] && k.length > 3) continue; const d = lev(qq, k); if(d <= 2) scored.push([d, k]); if(scored.length > 400) break; }
-  return scored.sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
+  const d = side(), qq = norm(q), scored = [];
+  // words that start like the query, then close spellings
+  for(const k of prefix(qq.slice(0, Math.max(3, qq.length - 2)), 8)) scored.push([0.5, k]);
+  for(const k of d.keys){ if(k[0] !== qq[0]) continue; const x = lev(qq, k); if(x <= 2) scored.push([x, k]); if(scored.length > 300) break; }
+  const seen = new Set(); return scored.sort((a, b) => a[0] - b[0]).map(x => x[1]).filter(k => k !== qq && !seen.has(k) && seen.add(k)).slice(0, 8);
 }
-
-// English inflections: tendered -> tender, leases -> lease
-function stems(w){
+function stemsEn(w){
   const out = []; const r = (re, s) => { if(re.test(w)) out.push(w.replace(re, s)); };
   r(/ies$/, "y"); r(/es$/, ""); r(/s$/, ""); r(/ied$/, "y"); r(/ed$/, ""); r(/ed$/, "e"); r(/ing$/, ""); r(/ing$/, "e");
   r(/([a-z])\1(ed|ing)$/, "$1"); r(/er$/, ""); r(/est$/, ""); r(/ly$/, "");
-  return out.filter(x => x.length > 1 && enMap.has(x));
+  return out.filter(x => x.length > 1 && D.en.map.has(x));
+}
+function stemsTr(w){
+  // strip common Turkish suffixes: demagojiden -> demagoji
+  const sfx = ["lerinden","larından","lerini","larını","lerine","larına","leri","ları","ler","lar","nden","ndan","sinden","sından","den","dan","ten","tan","nin","nın","nun","nün","in","ın","un","ün","yi","yı","yu","yü","ye","ya","de","da","te","ta","i","ı","u","ü","e","a","si","sı","su","sü"];
+  const out = [];
+  for(const s of sfx) if(w.endsWith(s) && w.length - s.length >= 3){ const b = w.slice(0, -s.length); if(D.tr.map.has(b)) out.push(b); }
+  return out;
 }
 
 // ---------- render ----------
 const res = $("res");
+const SRC_EN = {W: "Bağlama göre karşılıklar", T: "Türkçe tanımlar", F: "Sözlük karşılıkları"};
+const SRC_TR = {W: "İngilizce anlamlar", F: "Sözlük karşılıkları", R: "İngilizce karşılıklar", M: "Türkçe anlamı"};
+
 function welcome(){
+  const ex = dir === "en-tr" ? ["tender","bail","demagogy","quaint","fathom"] : ["demagoji","kefil","ihale","özen","sezgi"];
   res.innerHTML = `<div class="msg">Bir kelime yaz. Yazarken öneriler çıkar, sonuçlar internetsiz de gelir.
-    <div class="chips">${["tender","bail","lease","quaint","fathom"].map(w => `<button type="button" data-w="${w}">${w}</button>`).join("")}</div></div>`;
+    <div class="chips">${ex.map(w => `<button type="button" data-w="${w}">${w}</button>`).join("")}</div></div>`;
 }
 
-function linkify(t){
-  // "bak. something" cross references become tappable
-  return esc(t);
+function senseList(senses, src, isTr){
+  return `<ol class="senses">${senses.map(([ctx, text], i) => {
+    let body;
+    if(src === "W" && !isTr) body = `${ctx ? `<span class="gloss">${esc(ctx)}</span>` : ""}<span class="tr">${esc(text)}</span>`;
+    else if(src === "R") body = `${ctx ? `<span class="gloss">${esc(ctx)}</span>` : ""}<span class="tr"><a href="#" data-en="${esc(text)}">${esc(text)}</a></span>`;
+    else body = `${ctx ? `<span class="ctx">${esc(ctx)}</span>` : ""}<span class="tr">${esc(text)}</span>`;
+    return `<li><span class="num">${i + 1}</span><div class="body">${body}</div></li>`;
+  }).join("")}</ol>`;
 }
 
-function renderEn(q, rows){
-  const homs = rows.flatMap(r => r[1]);
-  const phrases = rows.flatMap(r => r[2] || []);
-  const total = homs.reduce((s, h) => s + h.length, 0);
-  let html = `<h2 id="word">${esc(rows[0][0])}</h2><p class="sub">${total} anlam${homs.length > 1 ? ` · ${homs.length} farklı kullanım` : ""}</p>`;
-  homs.forEach((h, gi) => {
-    html += `<div class="group">${homs.length > 1 ? `<h3>Kullanım ${gi + 1}</h3>` : ""}<ol class="senses">`;
-    h.forEach(([lab, t], i) => {
-      html += `<li><span class="num">${i + 1}</span><div class="body">${lab ? `<span class="ctx">${esc(lab)}</span>` : ""}<span class="tr">${linkify(t)}</span></div></li>`;
-    });
-    html += `</ol></div>`;
-  });
+function render(row, isTr){
+  const blocks = row[1], names = isTr ? SRC_TR : SRC_EN;
+  const order = isTr ? ["R", "W", "F", "M"] : ["W", "T", "F"];
+  let total = 0, html = "";
+  for(const src of order){
+    const bs = blocks.filter(b => b[0] === src); if(!bs.length) continue;
+    // merge blocks with same POS
+    const byPos = new Map();
+    for(const [, pos, senses] of bs){ const k = pos || ""; if(!byPos.has(k)) byPos.set(k, []); const list = byPos.get(k); for(const s of senses) if(!list.some(x => x[0] === s[0] && x[1] === s[1])) list.push(s); }
+    html += `<section class="group"><h3>${names[src]}</h3>`;
+    for(let [pos, senses] of byPos){
+      if(src === "W" && !isTr){ // drop bare duplicates like "müşfik" when a sense already lists it
+        const seen = new Set(senses.filter(x => x[0]).flatMap(x => x[1].split(/,\s*/).map(low)));
+        senses = senses.filter(x => x[0] || !x[1].split(/,\s*/).every(t => seen.has(low(t))));
+      }
+      total += senses.length; html += `${pos ? `<div class="pos">${esc(pos)}</div>` : ""}${senseList(senses, src, isTr)}`; }
+    html += `</section>`;
+  }
+  const phrases = row[2] || [];
   if(phrases.length){
-    const w = lowEn(rows[0][0]);
-    html += `<div class="group"><h3>Kalıplar ve türevler</h3><ul class="phr">${phrases.map(p => {
-      const e = esc(p); const i = lowEn(p).indexOf(w);
-      return `<li>${i >= 0 ? e.replace(new RegExp("(\\S*" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\S*)", "i"), "<b>$1</b>") : e}</li>`;
-    }).join("")}</ul></div>`;
+    const w = lowEn(row[0]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    html += `<section class="group"><h3>Kalıplar ve türevler</h3><ul class="phr">${phrases.map(p => `<li>${esc(p).replace(new RegExp("(\\S*" + w + "\\S*)", "i"), "<b>$1</b>")}</li>`).join("")}</ul></section>`;
   }
-  res.innerHTML = html;
-}
-
-function renderTr(q, items){
-  const groups = new Map();
-  for(const it of items){ if(!groups.has(it.en)) groups.set(it.en, []); groups.get(it.en).push(it); }
-  let html = `<h2 id="word">${esc(q)}</h2><p class="sub">${groups.size} İngilizce karşılık · kelimeye dokununca tüm anlamları açılır</p><ol class="senses">`;
-  let i = 0;
-  for(const [en, list] of groups){
-    const labs = [...new Set(list.map(x => x.label).filter(Boolean))];
-    const ctx = [...new Set(list.map(x => x.full).filter(f => low(f) !== low(q)))].slice(0, 2);
-    html += `<li><span class="num">${++i}</span><div class="body">${labs.length ? `<span class="ctx">${esc(labs.join(", "))}</span>` : ""}
-      <span class="tr"><a href="#" data-en="${esc(en)}">${esc(en)}</a></span>${ctx.length ? `<span class="sub" style="margin:0">${esc(ctx.join(" · "))}</span>` : ""}</div></li>`;
-    if(i >= 40) break;
+  if(isTr){ // nearby Turkish words that do have English equivalents: demagoji -> demagog
+    const k = low(row[0]);
+    const rel = prefix(k.slice(0, Math.max(4, k.length - 3)), 40).filter(x => x !== k && D.tr.map.get(x)[1].some(b => b[0] === "R" || b[0] === "W")).slice(0, 6);
+    if(rel.length) html += `<section class="group"><h3>Yakın kelimeler</h3><div class="chips" style="margin:0">${rel.map(x => `<button type="button" data-w="${esc(x)}">${esc(x)} <small style="color:var(--muted)">${esc(hint(x).slice(0, 30))}</small></button>`).join("")}</div></section>`;
   }
-  res.innerHTML = html + `</ol>`;
+  res.innerHTML = `<h2 id="word">${esc(row[0])}</h2><p class="sub">${total} anlam</p>` + html;
 }
 
 function notFound(q){
@@ -226,31 +219,25 @@ function notFound(q){
     ${near.length ? `<div class="chips">${near.map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>`;
 }
 
-function lookup(raw){
+async function lookup(raw){
   const q = raw.trim(); hideSug();
   if(!q){ welcome(); return; }
-  if(!EN) return;
-  if(dir === "en-tr"){
-    let rows = enMap.get(lowEn(q));
-    if(!rows){ const s = stems(lowEn(q)); if(s.length) rows = enMap.get(s[0]); }
-    if(!rows){ notFound(q); return; }
-    renderEn(q, rows); remember(rows[0][0]);
-  }else{
-    buildTr();
-    const items = trIndex.get(low(q));
-    if(!items){ notFound(q); return; }
-    renderTr(q, items); remember(q);
-  }
+  const d = side();
+  if(!d.ready){ res.innerHTML = `<div class="msg">Sözlük hazırlanıyor…</div>`; try{ await load(dir === "en-tr" ? "en" : "tr"); }catch(e){ loadError(); return; } }
+  const k = norm(q);
+  let row = d.map.get(k);
+  if(!row){ const s = dir === "en-tr" ? stemsEn(k) : stemsTr(k); if(s.length) row = d.map.get(s[0]); }
+  if(!row){ notFound(q); return; }
+  render(row, dir === "tr-en"); remember(row[0]);
   window.scrollTo({top: 0});
 }
+function loadError(){ res.innerHTML = `<div class="msg"><b>Sözlük yüklenemedi.</b> İlk açılışta internet gerekiyor; bağlanıp sayfayı yenile. Sonrasında internetsiz çalışır.</div>`; }
 
 function remember(w){
   recent = [{w, dir}, ...recent.filter(r => !(r.w === w && r.dir === dir))].slice(0, 30);
   store("kopru-sozluk-recent", recent); paintRecent();
 }
-function paintRecent(){
-  $("recent").innerHTML = recent.slice(0, 20).map((r, i) => `<button type="button" data-r="${i}">${esc(r.w)}</button>`).join("");
-}
+function paintRecent(){ $("recent").innerHTML = recent.slice(0, 20).map((r, i) => `<button type="button" data-r="${i}">${esc(r.w)}</button>`).join(""); }
 function paintDir(){
   const [a, b] = dir.split("-");
   $("dir").innerHTML = `<b>${a.toUpperCase()}</b> → ${b.toUpperCase()}`;
@@ -261,22 +248,22 @@ function paintNet(){ const on = navigator.onLine; $("net").textContent = on ? ""
 // ---------- suggestions ----------
 let sugSel = -1;
 function hideSug(){ $("sug").hidden = true; sugSel = -1; }
+function hint(key){
+  const row = side().map.get(key); if(!row) return "";
+  const b = row[1].find(x => x[0] === "W") || row[1][0]; if(!b) return "";
+  const s = b[2][0]; return (dir === "en-tr" && b[0] === "W") ? s[1] : (b[0] === "R" ? s[1] : s[1]);
+}
 function showSug(){
   const q = $("q").value.trim();
-  if(!EN || !q){ hideSug(); return; }
+  if(!q){ hideSug(); return; }
   const list = prefix(q, 7);
-  if(!list.length || (list.length === 1 && list[0] === (dir === "en-tr" ? lowEn(q) : low(q)))){ hideSug(); return; }
-  $("sug").innerHTML = list.map((w, i) => {
-    let hint = "";
-    if(dir === "en-tr"){ const r = enMap.get(w); hint = r ? r[0][1][0][0][1].split(/;\s*/)[0] : ""; }
-    else { const it = trIndex.get(w); hint = it ? it[0].en : ""; }
-    return `<li><button type="button" data-w="${esc(w)}">${esc(w)}<small>${esc(hint.slice(0, 40))}</small></button></li>`;
-  }).join("");
+  if(!list.length || (list.length === 1 && list[0] === norm(q))){ hideSug(); return; }
+  $("sug").innerHTML = list.map(w => `<li><button type="button" data-w="${esc(w)}">${esc(w)}<small>${esc(hint(w).slice(0, 40))}</small></button></li>`).join("");
   $("sug").hidden = false; sugSel = -1;
 }
 
 // ---------- events ----------
-$("f").addEventListener("submit", e => { e.preventDefault(); const b = $("sug").querySelectorAll("button")[sugSel]; if(b){ $("q").value = b.dataset.w; } $("q").blur(); lookup($("q").value); });
+$("f").addEventListener("submit", e => { e.preventDefault(); const b = $("sug").querySelectorAll("button")[sugSel]; if(b) $("q").value = b.dataset.w; $("q").blur(); lookup($("q").value); });
 $("q").addEventListener("input", showSug);
 $("q").addEventListener("keydown", e => {
   const bs = $("sug").querySelectorAll("button"); if($("sug").hidden || !bs.length) return;
@@ -291,12 +278,12 @@ document.addEventListener("click", e => {
   else if(!e.target.closest(".search")) hideSug();
 });
 function setDir(d){ dir = d; try{ localStorage.setItem("kopru-sozluk-dir", d); }catch(e){} paintDir(); }
-$("dir").onclick = () => { setDir(dir === "en-tr" ? "tr-en" : "en-tr"); $("q").value = ""; hideSug(); welcome(); $("q").focus(); };
+$("dir").onclick = () => { setDir(dir === "en-tr" ? "tr-en" : "en-tr"); $("q").value = ""; hideSug(); welcome(); $("q").focus(); load(dir === "en-tr" ? "en" : "tr").catch(() => {}); };
 addEventListener("online", paintNet); addEventListener("offline", paintNet);
 
 paintDir(); paintRecent(); paintNet();
-load().then(() => { welcome(); $("q").focus(); setTimeout(buildTr, dir === "tr-en" ? 0 : 2500); })
-  .catch(() => { res.innerHTML = `<div class="msg"><b>Sözlük yüklenemedi.</b> İlk açılışta internet gerekiyor; bağlanıp sayfayı yenile. Sonrasında internetsiz çalışır.</div>`; });
+const first = dir === "en-tr" ? "en" : "tr", second = first === "en" ? "tr" : "en";
+load(first).then(() => { welcome(); $("q").focus(); setTimeout(() => load(second).catch(() => {}), 1500); }).catch(loadError);
 
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }

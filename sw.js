@@ -1,6 +1,6 @@
 // Offline cache: everything the app needs is stored on first visit.
-const CACHE = "kopru-sozluk-v1";
-const FILES = ["./", "index.html", "dict.json", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const CACHE = "kopru-sozluk-v2";
+const FILES = ["./", "index.html", "en.json", "tr.json", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
