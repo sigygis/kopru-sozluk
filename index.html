@@ -98,7 +98,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--sun);outline-of
   </main>
 
   <p class="foot">
-    Sözlük telefonuna kayıtlı, internetsiz de çalışır. Veri: <a href="https://kaikki.org" target="_blank" rel="noopener">Wiktionary</a> (İngilizce ve Türkçe sürümler, CC BY-SA) ve <a href="https://freedict.org" target="_blank" rel="noopener">FreeDict</a> (GPL).
+    Sözlük telefonuna kayıtlı, internetsiz de çalışır. Veri: <a href="https://kaikki.org" target="_blank" rel="noopener">Wiktionary</a> (İngilizce ve Türkçe sürümler, CC BY-SA), <a href="https://github.com/StarlangSoftware/TurkishWordNet" target="_blank" rel="noopener">KeNet</a> ve WordNet, <a href="https://freedict.org" target="_blank" rel="noopener">FreeDict</a> (GPL). "Otomatik çeviri" bölümleri Helsinki-NLP modeliyle üretildi, hata içerebilir.
     Örnek cümleli ayrıntılı açıklama için internet varken <a href="https://claude.ai/artifact/StiXmh7WrbKLhJDcac62C6" target="_blank" rel="noopener">Köprü Çeviri</a>'yi kullan.
   </p>
 </div>
@@ -147,6 +147,12 @@ function nearby(q){
   for(const k of d.keys){ if(k[0] !== qq[0]) continue; const x = lev(qq, k); if(x <= 2) scored.push([x, k]); if(scored.length > 300) break; }
   const seen = new Set(); return scored.sort((a, b) => a[0] - b[0]).map(x => x[1]).filter(k => k !== qq && !seen.has(k) && seen.add(k)).slice(0, 8);
 }
+// multi-word headwords that contain a word: tender -> legal tender, tender offer
+function phrasesWith(k){
+  const d = side();
+  if(!d.phr){ d.phr = new Map(); for(const key of d.keys){ if(!key.includes(" ")) continue; for(const t of new Set(key.split(/[\s-]+/))){ if(t.length < 2) continue; let a = d.phr.get(t); if(!a) d.phr.set(t, a = []); if(a.length < 60) a.push(key); } } }
+  return (d.phr.get(k) || []).slice().sort((a, b) => a.length - b.length).slice(0, 40);
+}
 function stemsEn(w){
   const out = []; const r = (re, s) => { if(re.test(w)) out.push(w.replace(re, s)); };
   r(/ies$/, "y"); r(/es$/, ""); r(/s$/, ""); r(/ied$/, "y"); r(/ed$/, ""); r(/ed$/, "e"); r(/ing$/, ""); r(/ing$/, "e");
@@ -163,7 +169,7 @@ function stemsTr(w){
 
 // ---------- render ----------
 const res = $("res");
-const SRC_EN = {W: "Bağlama göre karşılıklar", T: "Türkçe tanımlar", F: "Sözlük karşılıkları"};
+const SRC_EN = {W: "Bağlama göre karşılıklar", C: "Ek karşılıklar", T: "Türkçe tanımlar", F: "Sözlük karşılıkları", A: "Otomatik çeviri (kontrol edilmemiş)"};
 const SRC_TR = {W: "İngilizce anlamlar", F: "Sözlük karşılıkları", R: "İngilizce karşılıklar", M: "Türkçe anlamı"};
 
 function welcome(){
@@ -175,8 +181,8 @@ function welcome(){
 function senseList(senses, src, isTr){
   return `<ol class="senses">${senses.map(([ctx, text], i) => {
     let body;
-    if(src === "W" && !isTr) body = `${ctx ? `<span class="gloss">${esc(ctx)}</span>` : ""}<span class="tr">${esc(text)}</span>`;
-    else if(src === "R") body = `${ctx ? `<span class="gloss">${esc(ctx)}</span>` : ""}<span class="tr"><a href="#" data-en="${esc(text)}">${esc(text)}</a></span>`;
+    if((src === "W" || src === "A") && !isTr) body = `${ctx ? `<span class="gloss">${esc(ctx)}</span>` : ""}<span class="tr">${esc(text)}</span>`;
+    else if(src === "R") body = `${ctx ? `<span class="gloss">${esc(ctx)}</span>` : ""}<span class="tr">${text.split(/,\s*/).map(t => `<a href="#" data-en="${esc(t)}">${esc(t)}</a>`).join(", ")}</span>`;
     else body = `${ctx ? `<span class="ctx">${esc(ctx)}</span>` : ""}<span class="tr">${esc(text)}</span>`;
     return `<li><span class="num">${i + 1}</span><div class="body">${body}</div></li>`;
   }).join("")}</ol>`;
@@ -184,7 +190,7 @@ function senseList(senses, src, isTr){
 
 function render(row, isTr){
   const blocks = row[1], names = isTr ? SRC_TR : SRC_EN;
-  const order = isTr ? ["R", "W", "F", "M"] : ["W", "T", "F"];
+  const order = isTr ? ["R", "W", "F", "M"] : ["W", "C", "T", "F", "A"];
   let total = 0, html = "";
   for(const src of order){
     const bs = blocks.filter(b => b[0] === src); if(!bs.length) continue;
@@ -216,7 +222,8 @@ function render(row, isTr){
 function notFound(q){
   const near = nearby(q);
   res.innerHTML = `<div class="msg"><b>“${esc(q)}”</b> sözlükte yok.${near.length ? " Bunlardan birini mi demek istedin?" : " Yazımını kontrol et."}
-    ${near.length ? `<div class="chips">${near.map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>`;
+    ${near.length ? `<div class="chips">${near.map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}
+    <p style="margin:12px 0 0">İnternet varsa <a href="https://claude.ai/artifact/StiXmh7WrbKLhJDcac62C6" target="_blank" rel="noopener">Köprü Çeviri</a>'de aratabilirsin.</p></div>`;
 }
 
 async function lookup(raw){
@@ -227,8 +234,13 @@ async function lookup(raw){
   const k = norm(q);
   let row = d.map.get(k);
   if(!row){ const s = dir === "en-tr" ? stemsEn(k) : stemsTr(k); if(s.length) row = d.map.get(s[0]); }
-  if(!row){ notFound(q); return; }
-  render(row, dir === "tr-en"); remember(row[0]);
+  if(row && dir === "en-tr" && row[1].every(b => b[0] === "A")){ const s = stemsEn(k); if(s.length) row = d.map.get(s[0]); }
+  if(row && row[1].every(b => b[0] === "L")) row = d.map.get(lowEn(row[1][0][2][0][1])) || row;
+  const phr = phrasesWith(k);
+  if(!row && !phr.length){ notFound(q); return; }
+  if(row) render(row, dir === "tr-en"); else res.innerHTML = `<h2 id="word">${esc(q)}</h2>`;
+  if(phr.length) res.insertAdjacentHTML("beforeend", `<section class="group"><h3>İçinde geçen ifadeler</h3><div class="chips" style="margin:0">${phr.map(x => `<button type="button" data-w="${esc(x)}">${esc(x)}</button>`).join("")}</div></section>`);
+  if(row) remember(row[0]);
   window.scrollTo({top: 0});
 }
 function loadError(){ res.innerHTML = `<div class="msg"><b>Sözlük yüklenemedi.</b> İlk açılışta internet gerekiyor; bağlanıp sayfayı yenile. Sonrasında internetsiz çalışır.</div>`; }

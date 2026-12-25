@@ -123,6 +123,40 @@ for w, blocks in en.items():
 for k, lst in rev.items():
     tblock(k, "R", "", lst)
 
+# Turkish WordNet KeNet, linked to Princeton WordNet 3.1 (CC BY-SA)
+KENET = os.environ.get("KENET")
+if KENET:
+    WNPOS = {"n": "isim", "v": "fiil", "a": "sıfat", "s": "sıfat", "b": "zarf", "r": "zarf"}
+    def syn_iter(path):
+        for m in re.finditer(r"<SYNSET>(.*?)</SYNSET>", open(path, encoding="utf-8").read(), re.S):
+            yield m.group(1)
+    def tag(x, t):
+        m = re.search(r"<%s>(.*?)</%s>" % (t, t), x, re.S); return clean(m.group(1)) if m else ""
+    def lits(x):
+        out = []
+        for l in re.findall(r"<LITERAL>(.*?)<SENSE>", x, re.S):
+            l = clean(re.sub(r"<.*", "", l)).replace("_", " ")
+            if l and not l.startswith("(") and l not in out: out.append(l)
+        return out
+    eng = {}
+    for x in syn_iter(os.path.join(KENET, "english_wordnet_version_31.xml")):
+        eng[tag(x, "ID")] = (lits(x), tag(x, "DEF"))
+    linked = 0
+    for x in syn_iter(os.path.join(KENET, "turkish_wordnet.xml")):
+        tl = lits(x)
+        if not tl: continue
+        pos = WNPOS.get(tag(x, "POS"), "")
+        d, ex = tag(x, "DEF"), tag(x, "EXAMPLE")
+        if d and "|" not in d and len(d) <= 200:
+            for w in tl[:3]: tblock(w, "M", pos, [["", d]])
+        for eid in re.findall(r"<ILR>(ENG31-[^<]+)<TYPE>SYNONYM", x):
+            if eid not in eng: continue
+            el, edef = eng[eid]; linked += 1
+            short = edef.split(";")[0][:120]
+            for w in tl: tblock(w, "R", pos, [[short, ", ".join(el[:5])]])
+            for e in el: eblock(e, "W", pos, [[short, ", ".join(tl)]])
+    print("kenet linked synsets", linked)
+
 # Turkish Wiktionary: Turkish entries' English translation tables, both directions
 with gzip.open(TR_EXTRACT, "rt", encoding="utf-8") as f:
     for line in f:
@@ -154,6 +188,60 @@ with gzip.open(TR_EXTRACT, "rt", encoding="utf-8") as f:
             if g and len(g) <= 160 and [labels(s), g] not in senses: senses.append([labels(s), g])
             if len(senses) >= 3: break
         tblock(w, "M", POS.get(e.get("pos"), e.get("pos") or ""), senses)
+
+# Hand-written entries (TSV: word, pos, Turkish)
+import glob, difflib
+for path in sorted(glob.glob(os.environ.get("MINE", "/nonexistent/*.tsv"))):
+    for line in open(path, encoding="utf-8"):
+        p = line.rstrip("\n").split("\t")
+        if len(p) != 3 or not p[2]: continue
+        w, pos, t = clean(p[0]), clean(p[1]), clean(p[2])
+        eblock(w, "C", pos, [["", t]])
+        for part in re.split(r"[;,]\s*", re.sub(r"\([^)]*\)", "", t)):
+            part = part.strip()
+            if ":" in part or not part or len(part.split()) > 3: continue
+            k = part.lower().replace("I", "ı").replace("İ", "i")
+            tblock(k, "R", "", [["", w]])
+
+# Irregular English forms -> lemma (abode -> abide, forgotten -> forget)
+if KENET:
+    for m in re.finditer(r'name="([^"]+)" root="([^"]+)"', open(os.path.join(KENET, "english_exception.xml"), encoding="utf-8").read()):
+        form, root = m.group(1), m.group(2)
+        if form not in en and root in en: eblock(form, "L", "", [["", root]])
+
+# Machine translations of remaining WordNet lemmas (gloss and, when usable, the word)
+MT, WNMISS = os.environ.get("MT"), os.environ.get("WNMISS")
+if MT and WNMISS:
+    mt = {}
+    for l in open(MT, encoding="utf-8"):
+        try: o = json.loads(l); mt[o["s"]] = o["t"]
+        except Exception: pass
+    added = 0
+    PMAP = {"noun": "isim", "verb": "fiil", "adj": "sıfat", "adv": "zarf"}
+    for lemma, senses, z in json.load(open(WNMISS, encoding="utf-8")):
+        if lemma in en or "(" in lemma: continue
+        out = []
+        wt = mt.get(lemma, "")
+        if wt and difflib.SequenceMatcher(None, wt.lower(), lemma.lower()).ratio() < 0.6 and len(wt) < 60:
+            out.append(["olası karşılık", wt])
+        for pos, g in senses:
+            if g and mt.get(g): out.append([g, mt[g]])
+        if out:
+            eblock(lemma, "A", PMAP.get(senses[0][0], ""), out); added += 1
+    print("machine-translated lemmas", added)
+
+# keep Turkish definitions short: at most 3 per word, de-duplicated
+for w, blocks in tr.items():
+    seen, kept = set(), []
+    for b in blocks:
+        if b[0] != "M": kept.append(b); continue
+        ss = []
+        for c, g in b[2]:
+            k = g.lower()[:60]
+            if k in seen or len(seen) >= 3: continue
+            seen.add(k); ss.append([c, g[:140]])
+        if ss: kept.append([b[0], b[1], ss])
+    tr[w] = kept
 
 def pack(d, ph=None):
     rows = []
